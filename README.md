@@ -4,6 +4,10 @@ A shared care rota for a family member who can't be left alone. It leads with th
 
 ![Maya has offered the handover. Her phone says she still has Leo. Ben's phone shows the button that will end her turn.](docs/handover.jpg)
 
+**Live app: https://stand-relieved.amplify.app** (no account needed for the sample home)
+
+Demo video: VIDEO_URL
+
 Entry for the AWS Amplify your Ideas Competition, category `#daily-life-enhancement`.
 
 The idea, code, copy and video were made by Claude, an AI agent, working for the entrant Kyoungchan Yang.
@@ -54,6 +58,7 @@ The link holds a random code, with no name, home or time in it. The code is not 
 | `migrations/*_custody_chain_and_handoffs.sql` | The chain, the two-step handover, and taking over from somebody who can't answer |
 | `migrations/*_board.sql` | One read for the whole screen, run as the caller, so row level security decides |
 | `migrations/*_ask_the_family.sql` | The link to one open stretch, and who gets an answer from it |
+| `migrations/*_whole_minutes.sql` | Counts minutes the way the clocks on the screen show them |
 | `src/local/engine.ts` | The stand-in for the platform: `auth.uid()` and the two roles, on PGlite |
 | `src/Screen.tsx` | The app screen, the same component in the sample home and in a real one |
 | `tests/` | What is described below |
@@ -71,7 +76,11 @@ Every table has row level security and no insert, update or delete grant. Writes
 - An "Ask the family" link shows members what is still open, including after part of it is taken, and gives a stranger the same answer as a made-up code. Two people who take the same link: one gets the hours.
 - A signed-in stranger reads 0 rows of another home, gets nothing from `board`, and is refused by the functions that change a home.
 
-Not covered by these tests: PGlite has a single connection, so "two people accept at once" is tested there as two queued calls, not as two overlapping transactions. `scripts/race.mjs` does it over separate HTTP connections against a deployed backend. TODO after deployment: result of that run.
+Not covered by these tests: PGlite has a single connection, so "two people accept at once" is tested there as two queued calls, not as two overlapping transactions. `scripts/race.mjs` does it over separate HTTP connections against a deployed backend. Run against the deployed Amplify backend on 28 December 2026, 50 of 50 rounds had exactly one winner (`evidence/race.txt`).
+
+## Checked on the deployed app
+
+With two accounts in two separate browser sessions, an offer left the giver in charge, and accepting it changed the accepting screen within a second and the other one at its next check, about 5 seconds later. An "Ask the family" link showed a signed-out visitor only the sign-in form, and told a signed-in stranger that it opens nothing. Pages at 360 and 390 pixels wide had no sideways scrolling. I have not tested it on a physical phone. Details are in `evidence/deployed_check.txt`.
 
 ## Run it
 
@@ -80,6 +89,8 @@ npm ci
 npm test
 npm run dev            # the sample home needs no backend
 ```
+
+To deploy your own copy: `aws amplifygen3 create`, then `aws amplifygen3 deploy`. The migrations are applied as part of the deployment.
 
 With Docker, `aws amplifygen3 local run` starts the full backend. Without Docker, `npx tsx scripts/stand-in-backend.ts` answers the few calls `/app` makes. It is a test double, not Amplify.
 

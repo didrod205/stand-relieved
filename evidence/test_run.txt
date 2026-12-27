@@ -1,23 +1,23 @@
+npm notice run stand-relieved@1.0.0 test
+npm notice run vitest run
 
- RUN  v5.1.2 /Users/claude/contest/aws_amplify_2027/app
+ RUN  v5.1.2 app
 
 stdout | tests/open-hours.test.ts > open hours equal a minute-by-minute count on random homes
 RESULT open-hours: 480 random homes, 2073600 minutes compared, 0 differences; 288 homes had a gap, 2578 back-to-back shifts, 870 rules past midnight
 
- ✓ tests/open-hours.test.ts (2 tests) 1678ms
-   ✓ open hours equal a minute-by-minute count on random homes 1114ms
+ ✓ tests/open-hours.test.ts (2 tests) 1679ms
+   ✓ open hours equal a minute-by-minute count on random homes 1102ms
 stdout | tests/rules.test.ts > random walk: whatever people press, the chain has no hole and one open row
 RESULT random walk: 600 calls, 89 accepted, 511 refused, 38 custody rows, 0 holes, 1 open row after every call
 
- ✓ tests/rules.test.ts (15 tests) 6886ms
-   ✓ offering changes nothing: the giver holds until the other accepts 631ms
-   ✓ two accepts of one offer: one wins, whichever order they are queued in 2061ms
-   ✓ decline and withdraw leave the giver in charge 306ms
-   ✓ ask the family: the link opens open hours for members and nothing for anybody else 301ms
-   ✓ random walk: whatever people press, the chain has no hole and one open row 772ms
+ ✓ tests/rules.test.ts (15 tests) 6515ms
+   ✓ offering changes nothing: the giver holds until the other accepts 623ms
+   ✓ two accepts of one offer: one wins, whichever order they are queued in 1960ms
+   ✓ random walk: whatever people press, the chain has no hole and one open row 700ms
 
  Test Files  2 passed (2)
       Tests  17 passed (17)
-   Start at  19:49:25
-   Duration  6.95s (tests 100%)
+   Start at  01:39:02
+   Duration  6.59s (tests 100%)
 
