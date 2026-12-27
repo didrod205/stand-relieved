@@ -58,7 +58,7 @@ Every table has row level security and no insert, update or delete grant. Writes
 - The same test with a plain `at time zone` conversion gets 5 of the 480 homes wrong (`NAIVE=1 npx vitest run tests/open-hours.test.ts`).
 - 600 random calls by three members and a stranger: 0 holes and exactly one open row after every call.
 - Statements sent as the database owner that try to store a hole, an overlap, a double booking, an exit with no successor or a rewritten past are refused.
-- A signed-in stranger reads 0 rows of another home from every table gets nothing from `board`, and is refused by the functions that change a home.
+- A signed-in stranger reads 0 rows of another home, gets nothing from `board`, and is refused by the functions that change a home.
 
 Not covered by these tests: PGlite has a single connection, so "two people accept at once" is tested there as two queued calls, not as two overlapping transactions. `scripts/race.mjs` does it over separate HTTP connections against a deployed backend. TODO after deployment: result of that run.
 
