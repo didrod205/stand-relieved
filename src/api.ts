@@ -54,7 +54,8 @@ export function length(min: number) {
   const m = Math.round(min), h = Math.floor(m / 60), r = m % 60
   return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${r} min`
 }
-export const between = (a: string, b: string) => length((ms(b) - ms(a)) / 60000)
+/** From one clock reading to another, so 3:00 to 3:28:40 is 28 minutes, as the clocks show it. */
+export const between = (a: string, b: string) => length(Math.floor(ms(b) / 60000) - Math.floor(ms(a) / 60000))
 const cache = new Map<string, Intl.DateTimeFormat>()
 const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => {
   const k = tz + JSON.stringify(o)

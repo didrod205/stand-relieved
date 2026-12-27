@@ -4,3 +4,7 @@
 - front page sample: offer leaves Maya in charge, accept moves it to Ben; all 6 "Try to break it" statements refused or returned 0 rows
 - /app, /join/abc, /open/abc answer 200
 - db lint: 0 errors, 7 warnings (5 unindexed foreign keys, 2 tables without API grants on purpose)
+- two sign-ins in separate browser sessions: sign-up, home, invite link, join; an offer left the giver in charge; accept moved it in 1.0 s on the accepting screen and 4.9 s on the other (5 s polling); taking over from somebody who can't answer is recorded "without a handover"
+- /open/<code>: signed out shows only the sign-in form, a stranger is told the link opens nothing, a member sees the hours
+- widths 360 and 390: no horizontal overflow on / and /app
+- production https://stand-relieved.amplify.app deployed, backend READY
