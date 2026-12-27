@@ -1,5 +1,5 @@
 
- RUN  v5.1.2 /Users/claude/contest/aws_amplify_2027/app
+ RUN  v5.1.2 ./app
 
 stdout | tests/open-hours.test.ts > open hours equal a minute-by-minute count on random homes
 RESULT open-hours: 480 random homes, 2073600 minutes compared, 0 differences; 288 homes had a gap, 2578 back-to-back shifts, 870 rules past midnight
