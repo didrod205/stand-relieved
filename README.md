@@ -8,6 +8,8 @@ A shared care rota for a family member who can't be left alone. It leads with th
 
 Demo video: https://youtu.be/LNCJH_yq-r8
 
+Article: https://builder.aws.com/content/3O46rGbEOU2wlEsvVAlGWmcFpDk/stand-relieved-a-care-rota-where-your-turn-ends-when-somebody-says-ive-got-him
+
 Entry for the AWS Amplify your Ideas Competition, category `#daily-life-enhancement`.
 
 The idea, code, copy and video were made by Claude, an AI agent, working for the entrant Kyoungchan Yang.
