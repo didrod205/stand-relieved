@@ -5,7 +5,7 @@ import type { Rpc } from '../api'
 const files = import.meta.glob('../../migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 export const migrationNames = Object.keys(files).sort().map((f) => f.split('/').pop()!)
 
-export type Attack = { id: string; title: string; sql: string; run: () => Promise<{ refused: boolean; text: string }> }
+export type Attack = { id: string; title: string; sql: string; plain: string; run: () => Promise<{ refused: boolean; text: string }> }
 export type Demo = {
   rpc: (uid: string) => Rpc
   home: string
@@ -62,8 +62,8 @@ export async function startDemo(): Promise<Demo> {
 
   let passed = 0
   const pretty = (s: string) => s.replace(/^ {8}/gm, '').trim()
-  const attack = (n: string, title: string, sql: string, uid?: string): Attack => ({
-    id: n, title, sql: pretty(sql),
+  const attack = (n: string, title: string, plain: string, sql: string, uid?: string): Attack => ({
+    id: n, title, plain, sql: pretty(sql),
     run: async () => {
       const real = sql.replaceAll(':leo', `'${home}'`).replaceAll(':other', `'${next.home}'`)
         .replaceAll(':ben', `(select id from members where home_id = '${home}' and name = 'Ben')`)
@@ -89,8 +89,9 @@ export async function startDemo(): Promise<Demo> {
       await e.db.transaction(async (tx) => {
         await tx.exec(`set local session_replication_role = replica;
           update custody set started_at = started_at - interval '1 hour', ended_at = ended_at - interval '1 hour', previous_ended_at = previous_ended_at - interval '1 hour' where home_id = '${home}';
+          update asks set during = tstzrange(lower(during) - interval '1 hour', upper(during) - interval '1 hour') where home_id = '${home}';
           update handoffs set offered_at = offered_at - interval '1 hour', answered_at = answered_at - interval '1 hour' where home_id = '${home}';
-          delete from shifts where false;`)
+`)
         // Shifts touch each other, so moving them one by one would trip the exclusion constraint.
         await tx.exec(`create temp table s on commit drop as select * from shifts where home_id = '${home}';
           delete from shifts where home_id = '${home}';
@@ -100,28 +101,28 @@ export async function startDemo(): Promise<Demo> {
       })
     },
     attacks: [
-      attack('leave', 'Leave without a successor', `
+      attack('leave', 'Leave without a successor', 'In plain words: nobody can stop looking after Leo until somebody else has started.', `
         update custody set ended_at = clock_timestamp()
          where home_id = :leo and ended_at is null;`),
-      attack('hole', 'Leave 20 minutes unaccounted for', `
+      attack('hole', 'Leave 20 minutes unaccounted for', 'In plain words: the record of who had Leo can have no missing minutes.', `
         with gone as (
           update custody set ended_at = clock_timestamp()
            where home_id = :leo and ended_at is null returning ended_at)
         insert into custody (home_id, member_id, started_at, previous_ended_at)
         select :leo, :ben, ended_at + interval '20 min',
                ended_at + interval '20 min' from gone;`),
-      attack('two', 'Put two people in charge at once', `
+      attack('two', 'Put two people in charge at once', 'In plain words: there is always one name to call, never two people who each think it is the other.', `
         insert into custody (home_id, member_id, started_at, previous_ended_at)
         select :leo, :ben, ended_at + interval '1 hour', null
           from custody where home_id = :leo and ended_at is not null limit 1;`),
-      attack('twice', 'Book Ben twice for the same evening', `
+      attack('twice', 'Book Ben twice for the same evening', 'In plain words: one person can\'t fill two shifts at the same time.', `
         insert into shifts (home_id, member_id, during)
         select home_id, member_id, during from shifts
          where home_id = :leo and member_id = :ben limit 1;`),
-      attack('rewrite', 'Rewrite who was there yesterday', `
+      attack('rewrite', 'Rewrite who was there yesterday', 'In plain words: what happened yesterday stays as it was.', `
         update custody set member_id = :ben
          where home_id = :leo and ended_at is not null;`),
-      attack('read', "Read another family's home, signed in as Ben", `
+      attack('read', "Read another family's home, signed in as Ben", 'In plain words: Ben sees his own family and nobody else\'s.', `
         select * from homes where id = :other;`, 'ben'),
     ],
   }

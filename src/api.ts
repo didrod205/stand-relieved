@@ -87,3 +87,13 @@ export function days(b: Board): [number, number][] {
   }
   return out
 }
+
+/** The words for "Ask the family". Names in full, and no "tomorrow", since it may be read later. */
+export function askText(g: Board['open'][number], b: Board) {
+  const tz = b.home.tz, now = ms(b.now), running = ms(g.from) <= now
+  const who = b.members.find((m) => m.id === g.falls_on)?.name
+  const day = (t: string) => fmt(tz, { weekday: 'long' }).format(ms(t))
+  const when = ms(g.to) - ms(g.from) > 24 * HOUR ? `${running ? 'The time from now' : `The time from ${day(g.from)} ${clock(g.from, tz)}`} to ${day(g.to)} ${clock(g.to, tz)}`
+    : running ? `Right now until ${clock(g.to, tz)}` : spanText(g, b).replace(/^Tomorrow/, day(g.from))
+  return `${when} is open. ${who ? `It falls on ${who} unless one of us takes it.` : 'Can one of us take it?'}`
+}

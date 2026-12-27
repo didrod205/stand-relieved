@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Screen } from './Screen'
+import { Screen, type Send } from './Screen'
 import { Mark } from './Demo'
 import { say, type Board, type Need } from './api'
 import { backend, cloudRpc, configured } from './cloud'
 
 const invited = () => location.pathname.match(/^\/join\/([0-9a-f-]{36})$/)?.[1] ?? null
+const linked = () => location.pathname.match(/^\/open\/([0-9a-f-]{36})$/)?.[1] ?? null
+const share: Send = async (text, code) => {
+  const url = `${location.origin}/open/${code}`
+  if (navigator.share) {
+    try { await navigator.share({ text, url }); return 'Sent from your phone. You will see it here when somebody takes the hours.' }
+    catch (e) { if ((e as Error).name === 'AbortError') return '' }
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); return 'Copied. Paste it into your family chat.' }
+  catch { return `Copy this into your family chat: ${text} ${url}` }
+}
 const text = (e: FormEvent<HTMLFormElement>, k: string) => String(new FormData(e.currentTarget).get(k) ?? '').trim()
 
 function Shell({ children, who, out }: { children: ReactNode; who?: string; out?: () => void }) {
@@ -19,11 +29,16 @@ export function LivePage() {
   const [home, setHome] = useState<string | null>(null)
   const [error, setError] = useState('')
   const code = invited()
+  const [ask, setAsk] = useState(linked)
+  const [lost, setLost] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error } = await backend().from('homes').select('id, person').order('created_at')
     if (error) return setError(say())
-    setError(''); setHomes(data as any); setHome((h) => h ?? (data as any)[0]?.id ?? null)
+    // A link from a family chat opens the home it belongs to, if this person is in it.
+    const code = linked(), to = code ? await cloudRpc('open_ask', { p_code: code }).catch(() => undefined) : undefined
+    if (code && to === null) { setLost(true); setAsk(null); history.replaceState(null, '', '/app') }
+    setError(''); setHomes(data as any); setHome((h) => to?.home ?? h ?? (data as any)[0]?.id ?? null)
   }, [])
   useEffect(() => { if (configured) backend().auth.getSession().then(({ data }: any) => setUser(data?.session?.user ?? null)) }, [])
   useEffect(() => { if (user) load() }, [user, load])
@@ -32,23 +47,24 @@ export function LivePage() {
     <p>This copy was built without an Amplify backend address, so there is nowhere to sign in. The sample home works without one.</p>
     <a className="button" href="/">Open the sample home</a></section></Shell>
   if (user === undefined) return <Shell><p className="wait">Checking sign-in.</p></Shell>
-  if (!user) return <Shell><SignIn joining={Boolean(code)} done={setUser} /></Shell>
+  if (!user) return <Shell><SignIn joining={Boolean(code)} asked={Boolean(ask)} done={setUser} /></Shell>
 
   const out = async () => { await backend().auth.signOut(); location.href = '/app' }
   const enter = (id: string) => { history.replaceState(null, '', '/app'); setHome(id); load() }
   return (
     <Shell who={user.name} out={out}>
       {error && <p className="problem" role="alert">{error} <button className="link" onClick={load}>Try again</button></p>}
+      {lost && <p className="problem" role="status">That link doesn't open anything for this account. It works only for people who are already in the home. <button className="link" onClick={() => setLost(false)}>OK</button></p>}
       {code ? <Join code={code} name={user.name ?? ''} done={enter} />
         : homes === null ? <p className="wait">Loading.</p>
-        : home ? <Home key={home} id={home} homes={homes} pick={setHome} gone={() => { setHome(null); load() }} />
+        : home ? <Home key={home} id={home} homes={homes} ask={ask} askDone={() => { setAsk(null); history.replaceState(null, '', '/app') }} pick={setHome} gone={() => { setHome(null); load() }} />
         : <Create name={user.name ?? ''} done={enter} />}
     </Shell>
   )
 }
 
-function SignIn({ joining, done }: { joining: boolean; done: (u: any) => void }) {
-  const [fresh, setFresh] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
+function SignIn({ joining, asked, done }: { joining: boolean; asked: boolean; done: (u: any) => void }) {
+  const [fresh, setFresh] = useState(!asked), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setBusy(true); setError('')
     const email = text(e, 'email'), password = String(new FormData(e.currentTarget).get('password')), name = text(e, 'name')
@@ -61,6 +77,7 @@ function SignIn({ joining, done }: { joining: boolean; done: (u: any) => void })
   return (
     <form className="card" onSubmit={submit}>
       <h1>{fresh ? (joining ? 'Create an account to join' : 'Create an account') : 'Sign in'}</h1>
+      {asked && <p>Somebody in your family sent you this link. Sign in to see it.</p>}
       {fresh && <label>Your name, as the others know you<input name="name" required maxLength={40} autoComplete="given-name" /></label>}
       <label>Email<input name="email" type="email" required autoComplete="email" /></label>
       <label>Password<input name="password" type="password" required minLength={8} autoComplete={fresh ? 'new-password' : 'current-password'} /></label>
@@ -117,7 +134,7 @@ function Join({ code, name, done }: { code: string; name: string; done: (id: str
     <button className="main">Join</button></form>
 }
 
-function Home({ id, homes, pick, gone }: { id: string; homes: { id: string; person: string }[]; pick: (id: string | null) => void; gone: () => void }) {
+function Home({ id, homes, ask, askDone, pick, gone }: { id: string; homes: { id: string; person: string }[]; ask: string | null; askDone: () => void; pick: (id: string | null) => void; gone: () => void }) {
   const [b, setB] = useState<Board | null>(null)
   const [stale, setStale] = useState(false)
   const refresh = useCallback(async () => {
@@ -143,7 +160,7 @@ function Home({ id, homes, pick, gone }: { id: string; homes: { id: string; pers
   return <>
     {stale && <p className="problem" role="alert">This may be out of date. Last checked {new Date(b.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. <button className="link" onClick={() => refresh().catch(() => {})}>Check now</button></p>}
     {homes.length > 1 && <nav>{homes.map((h) => <button key={h.id} aria-pressed={h.id === id} onClick={() => pick(h.id)}>{h.person}</button>)}</nav>}
-    <Screen b={b} rpc={cloudRpc} refresh={refresh} />
+    <Screen b={b} rpc={cloudRpc} refresh={refresh} send={share} asked={ask} askedDone={askDone} />
     {organizer && <Settings b={b} refresh={refresh} gone={gone} />}
   </>
 }

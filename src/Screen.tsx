@@ -1,13 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { HOUR, between, clock, dayName, days, length, ms, say, spanText, type Board, type Result, type Rpc, type Span } from './api'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { HOUR, askText, between, clock, dayName, days, length, ms, say, spanText, type Board, type Result, type Rpc, type Span } from './api'
 
 const HALF = HOUR / 2
 
-export function Screen({ b, rpc, refresh, compact }: { b: Board; rpc: Rpc; refresh: () => Promise<void>; compact?: boolean }) {
+/** How a message leaves the app. Returns what to tell the sender, or '' if they changed their mind. */
+export type Send = (text: string, code: string) => Promise<string>
+
+export function Screen({ b, rpc, refresh, send, asked, askedDone, compact }: { b: Board; rpc: Rpc; refresh: () => Promise<void>
+  send: Send; asked?: string | null; askedDone?: () => void; compact?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [news, setNews] = useState('')
   const [taking, setTaking] = useState<Span | null>(null)
+  const [asking, setAsking] = useState<{ text: string; code: string } | null>(null)
   const name = (id: string | null) => (id === b.me ? 'you' : b.members.find((m) => m.id === id)?.name ?? 'Somebody')
 
   async function act(fn: string, args: Record<string, unknown>) {
@@ -24,10 +29,21 @@ export function Screen({ b, rpc, refresh, compact }: { b: Board; rpc: Rpc; refre
     return done
   }
 
+  async function ask(g: Board['open'][number]) {
+    setBusy(true); setProblem(''); setNews('')
+    try {
+      const r: Result = await rpc('ask_family', { p_home: b.home.id, p_from: g.from, p_to: g.to })
+      if (r.ok) setAsking({ text: askText(g, b), code: r.code })
+      else { setProblem(say(r.reason)); await refresh() }
+    } catch { setProblem(say()) }
+    setBusy(false)
+  }
+
   return (
     <div className="screen" aria-busy={busy}>
       <div className="col">
-        <Open b={b} name={name} onTake={setTaking} />
+        {asked && <Asked key={asked} code={asked} b={b} rpc={rpc} refresh={refresh} choose={setTaking} close={() => askedDone?.()} />}
+        <Open b={b} name={name} onTake={setTaking} onAsk={b.members.length > 1 ? ask : undefined} busy={busy} />
         <Now b={b} name={name} act={act} busy={busy} />
         {problem && <p className="problem" role="alert">{problem}</p>}
         {news && <p className="problem" role="status">{news}</p>}
@@ -37,6 +53,8 @@ export function Screen({ b, rpc, refresh, compact }: { b: Board; rpc: Rpc; refre
         <Mine b={b} act={act} busy={busy} />
         <Record b={b} name={name} rows={compact ? 5 : 10} />
       </div>
+      {asking && <Ask first={asking.text} close={() => setAsking(null)}
+        send={async (text) => { const said = await send(text, asking.code); if (said) { setNews(said); setAsking(null) } }} />}
       {taking && <Take b={b} gap={taking} busy={busy} close={() => setTaking(null)}
         take={async (from, to, weeks) => { await act('take_hours', { p_home: b.home.id, p_from: from, p_to: to, p_weeks: weeks }); setTaking(null) }} />}
     </div>
@@ -46,7 +64,7 @@ export function Screen({ b, rpc, refresh, compact }: { b: Board; rpc: Rpc; refre
 type Name = (id: string | null) => string
 type Act = (fn: string, args: Record<string, unknown>) => Promise<boolean>
 
-function Open({ b, name, onTake }: { b: Board; name: Name; onTake: (s: Span) => void }) {
+function Open({ b, name, onTake, onAsk, busy }: { b: Board; name: Name; onTake: (s: Span) => void; onAsk?: (g: Board['open'][number]) => void; busy: boolean }) {
   if (!b.open.length) return (
     <section className="open none">
       <h2><span className="big">0 h</span> open in the next 7 days</h2>
@@ -63,11 +81,55 @@ function Open({ b, name, onTake }: { b: Board; name: Name; onTake: (s: Span) => 
         <p>{!who ? `Nobody is planned before it.`
           : running ? `${cap(who)} ${who === 'you' ? 'are' : 'is'} in it now.`
           : `It falls on ${who} unless somebody takes it.`}</p>
-        <button className="light" onClick={() => onTake(g)}>Take these hours</button>
+        <div className="pair"><button className="light" onClick={() => onTake(g)}>Take these hours</button>
+          {onAsk && <button className="onred" disabled={busy} onClick={() => onAsk(g)}>Ask the family</button>}</div>
       </div>
     </section>
   )
 }
+function Ask({ first, send, close }: { first: string; send: (text: string) => Promise<void>; close: () => void }) {
+  const [text, setText] = useState(first), id = useId()
+  return (
+    <Sheet id={id} close={close}>
+      <h3 id={id}>Ask the family</h3>
+      <p>This goes out from your own phone, to the chat you pick. The app doesn't message anybody itself.</p>
+      <label htmlFor={id + 't'}>Message</label>
+      <textarea id={id + 't'} rows={4} maxLength={400} value={text} onChange={(e) => setText(e.target.value)} />
+      <p>A link to these hours is added. Only people already in this home can open it, and it shows no names or details to anybody else.</p>
+      <button className="main" onClick={() => send(text.trim())}>Send it</button>
+      <button onClick={close}>Cancel</button>
+    </Sheet>
+  )
+}
+
+/** What somebody sees when they open the link from the message. */
+function Asked({ code, b, rpc, refresh, choose, close }: { code: string; b: Board; rpc: Rpc; refresh: () => Promise<void>; choose: (s: Span) => void; close: () => void }) {
+  const [a, setA] = useState<{ home: string; over: boolean; open: Span[] } | null | undefined>(undefined)
+  const [mine, setMine] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState('')
+  const load = () => rpc('open_ask', { p_code: code }).then(setA, () => setProblem(say()))
+  useEffect(() => { load() }, [b])
+  const take = async (s: Span) => {
+    setBusy(true); setProblem('')
+    try { const r: Result = await rpc('take_hours', { p_home: b.home.id, p_from: s.from, p_to: s.to }); r.ok ? setMine(true) : setProblem(say(r.reason)) }
+    catch { setProblem(say()) }
+    await refresh().catch(() => {}); await load(); setBusy(false)
+  }
+  if (a === undefined && !problem) return null
+  const ok = a && a.home === b.home.id
+  return (
+    <section className="asked">
+      <h3>{mine ? 'Thank you. These hours are yours.' : !ok ? "This link doesn't open anything here" : a.over ? 'These hours have passed'
+        : a.open.length ? 'Can you take these hours?' : 'Somebody has already taken these hours'}</h3>
+      {a === null && <p>It may be mistyped, or it belongs to a home this account isn't in.</p>}
+      {ok && a.open.map((s) => <div key={s.from}><p>{gapText(s, b)}{mine && ' is still open'}</p>
+        {ms(s.to) - ms(s.from) <= 24 * HOUR ? <button className="main" disabled={busy} onClick={() => take(s)}>I'll take it</button>
+          : <button className="main" onClick={() => choose(s)}>Choose which hours</button>}</div>)}
+      {problem && <p role="alert">{problem}</p>}
+      <button className="link" onClick={close}>{mine || !ok || !a.open.length ? 'Close' : 'Not this time'}</button>
+    </section>
+  )
+}
+
 /** A gap that runs off the end of the week has no real end yet, so none is shown. */
 function gapText(g: Span, b: Board) {
   const running = ms(g.from) <= ms(b.now), endless = ms(g.to) >= ms(b.to) && ms(g.to) - ms(g.from) > 24 * HOUR
@@ -172,17 +234,17 @@ function Week({ b, name, onTake }: { b: Board; name: Name; onTake: (s: Span) => 
           const total = r.open.reduce((n, o) => n + o.min, 0)
           return (
             <li key={r.a}>
-              <span className="day">{dayName(r.a, b).slice(0, 3) === 'Tod' ? 'Today' : dayName(r.a, b) === 'Tomorrow' ? 'Tmrw' : dayName(r.a, b).slice(0, 3)}</span>
+              <span className="day"><b>{dayName(r.a, b).slice(0, 3) === 'Tod' ? 'Today' : dayName(r.a, b) === 'Tomorrow' ? 'Tmrw' : dayName(r.a, b).slice(0, 3)}</b>
+                <span className={total ? 'sum has' : 'sum'}>{total ? length(total).replace(' min', total < 60 ? ' min' : '') : 'full'}</span></span>
               <div className="track">
                 {r.needed.map((x, i) => <i key={'n' + i} className="need" style={{ left: x.left + '%', width: x.width + '%' }} />)}
                 {r.shifts.map((x) => <span key={x.s.id} className={`turn${x.s.member === b.me ? ' me' : ''}${ms(x.s.to) <= now ? ' past' : ''}`}
                   style={{ left: x.left + '%', width: x.width + '%' }} title={`${cap(name(x.s.member))}, ${spanText(x.s, b)}`}>
-                  {x.width > 17 ? cap(name(x.s.member)) : x.width > 5 ? cap(name(x.s.member))[0] : ''}</span>)}
+                  {x.width * 2.3 >= cap(name(x.s.member)).length * 7 + 3 ? cap(name(x.s.member)) : ''}</span>)}
                 {r.open.map((x, i) => <button key={'o' + i} className="gap" style={{ left: x.left + '%', width: x.width + '%' }}
                   onClick={() => onTake(x.s)} aria-label={`Nobody: ${spanText(x.s, b)}. Take these hours`} />)}
                 {now >= r.a && now < r.z && <b className="tick" style={{ left: ((now - r.a) / (r.z - r.a)) * 100 + '%' }} />}
               </div>
-              <span className={total ? 'sum has' : 'sum'}>{total ? length(total).replace(' min', total < 60 ? ' min' : '') : 'full'}</span>
             </li>
           )
         })}
@@ -233,12 +295,9 @@ function Take({ b, gap, busy, close, take }: { b: Board; gap: Span; busy: boolea
   if (z - from <= 24 * HOUR) lens.add(z - from)
   const use = Math.min(len, max)
   if (!lens.has(use)) lens.add(use)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.focus({ preventScroll: true }); return () => back?.focus?.({ preventScroll: true }) }, [])
   const iso = (t: number) => new Date(t).toISOString()
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} onKeyDown={(e) => e.key === 'Escape' && close()}>
-      <div className="paper">
+    <Sheet id={id} close={close}>
         <h3 id={id}>Take hours for yourself</h3>
         <p>Open: {gapText(gap, b)}. You can take part of it.</p>
         <label htmlFor={id + 'f'}>From</label>
@@ -252,7 +311,13 @@ function Take({ b, gap, busy, close, take }: { b: Board; gap: Span; busy: boolea
           <option value={1}>Just this once</option><option value={4}>Every week, 4 times</option><option value={8}>Every week, 8 times</option></select>
         <button className="main" disabled={busy} onClick={() => take(iso(from), iso(from + use), weeks)}>Take {length(use / 60000)}</button>
         <button onClick={close}>Cancel</button>
-      </div>
-    </div>
+    </Sheet>
   )
+}
+
+function Sheet({ id, close, children }: { id: string; close: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.focus({ preventScroll: true }); return () => back?.focus?.({ preventScroll: true }) }, [])
+  return <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} onKeyDown={(e) => e.key === 'Escape' && close()}>
+    <div className="paper">{children}</div></div>
 }

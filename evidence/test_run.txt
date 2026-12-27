@@ -1,30 +1,23 @@
 
- RUN  v5.1.2 ./app
+ RUN  v5.1.2 /Users/claude/contest/aws_amplify_2027/app
 
 stdout | tests/open-hours.test.ts > open hours equal a minute-by-minute count on random homes
 RESULT open-hours: 480 random homes, 2073600 minutes compared, 0 differences; 288 homes had a gap, 2578 back-to-back shifts, 870 rules past midnight
 
- ✓ tests/open-hours.test.ts (2 tests) 2428ms
-   ✓ open hours equal a minute-by-minute count on random homes 1441ms
+ ✓ tests/open-hours.test.ts (2 tests) 1678ms
+   ✓ open hours equal a minute-by-minute count on random homes 1114ms
 stdout | tests/rules.test.ts > random walk: whatever people press, the chain has no hole and one open row
-RESULT random walk: 600 calls, 85 accepted, 515 refused, 43 custody rows, 0 holes, 1 open row after every call
+RESULT random walk: 600 calls, 89 accepted, 511 refused, 38 custody rows, 0 holes, 1 open row after every call
 
- ✓ tests/rules.test.ts (12 tests) 7514ms
-   ✓ offering changes nothing: the giver holds until the other accepts 1066ms
-   ✓ two accepts of one offer: one wins, whichever order they are queued in 2414ms
-   ✓ decline and withdraw leave the giver in charge 341ms
-   ✓ nobody can walk away while needed; standing down works when nobody is 346ms
-   ✓ taking over from somebody who cannot answer works, and the record says so 340ms
-   ✓ an open stretch falls on whoever is there when it starts 331ms
-   ✓ hours: only open ones, only for yourself, and giving back reopens them 360ms
-   ✓ repeating keeps the wall-clock hours across a clock change and skips weeks that are taken 339ms
-   ✓ held over: time past the plan is counted for the person who stayed 323ms
-   ✓ even the database owner cannot store a hole, an overlap, or an exit with no successor 321ms
-   ✓ another home is invisible, and no table can be written directly 318ms
-   ✓ random walk: whatever people press, the chain has no hole and one open row 1015ms
+ ✓ tests/rules.test.ts (15 tests) 6886ms
+   ✓ offering changes nothing: the giver holds until the other accepts 631ms
+   ✓ two accepts of one offer: one wins, whichever order they are queued in 2061ms
+   ✓ decline and withdraw leave the giver in charge 306ms
+   ✓ ask the family: the link opens open hours for members and nothing for anybody else 301ms
+   ✓ random walk: whatever people press, the chain has no hole and one open row 772ms
 
  Test Files  2 passed (2)
-      Tests  14 passed (14)
-   Start at  19:20:55
-   Duration  7.63s (tests 99%)
+      Tests  17 passed (17)
+   Start at  19:49:25
+   Duration  6.95s (tests 100%)
 

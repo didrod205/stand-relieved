@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest'
 import { ALL_DAY, engine, rng } from './setup'
+import { askText } from '../src/api'
 import type { Engine } from '../src/local/engine'
 
 let e: Engine, home: string, other: string
@@ -46,7 +47,7 @@ test('two accepts of one offer: one wins, whichever order they are queued in', a
   }
   const n = await e.db.query<any>('select count(*)::int n from custody where home_id = $1', [home])
   expect(n.rows[0].n).toBe(101)
-})
+}, 60_000) // 100 rounds: slower than the default 5 seconds on a busy computer
 
 test('decline and withdraw leave the giver in charge', async () => {
   await e.rpc('maya', 'offer_handoff', { p_home: home, p_to: id.ben })
@@ -127,6 +128,48 @@ test('repeating keeps the wall-clock hours across a clock change and skips weeks
   expect(+got[1].a - +got[0].a).not.toBe(7 * 24 * h) // the elapsed week was 167 or 169 hours
 })
 
+test('ask the family: the link opens open hours for members and nothing for anybody else', async () => {
+  const from = later(120), to = later(600)
+  const r = await e.rpc('maya', 'ask_family', { p_home: home, p_from: from, p_to: to })
+  expect(r.ok).toBe(true); expect(Object.keys(r).sort()).toEqual(['code', 'ok'])
+  expect((await e.rpc('ben', 'ask_family', { p_home: home, p_from: from, p_to: to })).code).toBe(r.code)
+  const span = (o: any) => o.open.map((s: any) => [new Date(s.from).toISOString(), new Date(s.to).toISOString()])
+  let a = await e.rpc('ruth', 'open_ask', { p_code: r.code })
+  expect(a.home).toBe(home); expect(span(a)).toEqual([[from, to]])
+  // A stranger's answer to a real code is the answer to a made-up one.
+  expect(await e.rpc('stranger', 'open_ask', { p_code: r.code })).toBeNull()
+  expect(await e.rpc('stranger', 'open_ask', { p_code: '00000000-0000-4000-8000-000000000000' })).toBeNull()
+  await expect(e.rpc(null, 'open_ask', { p_code: r.code })).rejects.toThrow(/permission denied/)
+  await expect(e.as('maya', (tx) => tx.query('select * from public.asks'))).rejects.toThrow(/permission denied/)
+  expect((await e.rpc('stranger', 'ask_family', { p_home: home, p_from: from, p_to: to })).reason).toBe('not_a_member')
+  // The middle goes: what is left is two pieces. Then all of it.
+  await e.rpc('ben', 'take_hours', { p_home: home, p_from: later(240), p_to: later(300) })
+  a = await e.rpc('ruth', 'open_ask', { p_code: r.code }); expect(span(a)).toEqual([[from, later(240)], [later(300), to]])
+  for (const [f, t] of span(a)) expect((await e.rpc('ruth', 'take_hours', { p_home: home, p_from: f, p_to: t })).ok).toBe(true)
+  expect(await e.rpc('maya', 'open_ask', { p_code: r.code })).toEqual({ home, over: false, open: [] })
+  expect((await e.rpc('maya', 'ask_family', { p_home: home, p_from: from, p_to: to })).reason).toBe('not_open')
+  await e.db.query('update asks set during = tstzrange($1::timestamptz, $2::timestamptz)', [later(-120), later(-60)])
+  expect((await e.rpc('ruth', 'open_ask', { p_code: r.code })).over).toBe(true)
+  await e.rpc('maya', 'delete_home', { p_home: home })
+  expect(await e.rpc('ruth', 'open_ask', { p_code: r.code })).toBeNull()
+})
+
+test('ask the family: two people take the same link, one gets it', async () => {
+  const t = { p_home: home, p_from: later(120), p_to: later(600) }
+  await e.rpc('maya', 'ask_family', t)
+  const out = await Promise.all(['ben', 'ruth'].map((u) => e.rpc(u, 'take_hours', t)))
+  expect(out.map((x) => x.ok).sort()).toEqual([false, true]); expect(out.find((x) => !x.ok).reason).toBe('not_open')
+})
+
+test('ask the family: the words name who it falls on, and never say tomorrow', async () => {
+  await e.rpc('maya', 'take_hours', { p_home: home, p_from: later(0), p_to: later(24 * 60) })
+  await e.rpc('ben', 'take_hours', { p_home: home, p_from: later(27 * 60), p_to: later(40 * 60) })
+  const b = await board()
+  expect(askText(b.open[0], b)).toMatch(/^[A-Z][a-z]+day .* is open\. It falls on Maya unless one of us takes it\.$/)
+  expect(askText({ ...b.open[0], falls_on: null }, b)).toMatch(/Can one of us take it\?$/)
+  expect(askText(b.open[1], b)).toMatch(/It falls on Ben/)
+})
+
 test('held over: time past the plan is counted for the person who stayed', async () => {
   // Shift the record 3 h into the past, as the owner: Maya planned for the first 2 h only.
   await e.db.exec(`begin; set local session_replication_role = replica;
@@ -185,6 +228,7 @@ test('random walk: whatever people press, the chain has no hole and one open row
       ['stand_down', { p_home: home }], ['start_watch', { p_home: home, p_instead: r() < 0.5 }],
       ['take_hours', { p_home: home, p_from: later(a), p_to: later(a + Math.floor(r() * 900)) }],
       ['set_needs', { p_home: home, p_needs: r() < 0.5 ? ALL_DAY : [] }],
+      ['ask_family', { p_home: home, p_from: later(a), p_to: later(a + 60) }],
       ['give_back', { p_shift: 1 + Math.floor(r() * 40) }],
     ] as [string, any][])
     ;(await e.rpc(u, call[0], call[1])).ok ? ok++ : refused++

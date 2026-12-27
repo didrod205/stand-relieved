@@ -5,5 +5,5 @@ import './style.css'
 import { DemoPage } from './Demo'
 
 const LivePage = lazy(() => import('./Live').then((m) => ({ default: m.LivePage })))
-const live = /^\/(app|join\/)/.test(location.pathname)
+const live = /^\/(app|join\/|open\/)/.test(location.pathname)
 createRoot(document.getElementById('root')!).render(<StrictMode><Suspense>{live ? <LivePage /> : <DemoPage />}</Suspense></StrictMode>)
