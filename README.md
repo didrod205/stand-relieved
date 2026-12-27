@@ -6,7 +6,7 @@ A shared care rota for a family member who can't be left alone. It leads with th
 
 **Live app: https://stand-relieved.amplify.app** (no account needed for the sample home)
 
-Demo video: VIDEO_URL
+Demo video: https://youtu.be/LNCJH_yq-r8
 
 Entry for the AWS Amplify your Ideas Competition, category `#daily-life-enhancement`.
 
