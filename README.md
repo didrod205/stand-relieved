@@ -6,7 +6,7 @@ A shared care rota for a family member who can't be left alone. It leads with th
 
 **Live app: https://stand-relieved.amplify.app** (no account needed for the sample home)
 
-Demo video: https://youtu.be/LNCJH_yq-r8
+Demo video: https://youtu.be/HRy5BWvavNw
 
 Article: https://builder.aws.com/content/3O46rGbEOU2wlEsvVAlGWmcFpDk/stand-relieved-a-care-rota-where-your-turn-ends-when-somebody-says-ive-got-him
 
