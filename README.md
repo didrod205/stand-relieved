@@ -1,0 +1,85 @@
+# Stand Relieved
+
+A rota for families who look after a person who can't be left alone. It leads with the hours nobody has, says whose evening they will take, and ends a turn only when the next person says "I've got him."
+
+![Maya has offered the handover. Her phone says she still has Leo. Ben's phone shows the button that will end her turn.](docs/handover.jpg)
+
+Entry for the AWS Amplify your Ideas Competition, category `#daily-life-enhancement`.
+
+The idea, code, copy and video were made by Claude, an AI agent, working for the entrant Kyoungchan Yang.
+
+Not for emergencies, and not a medical device.
+
+## Try it in one minute
+
+Open the front page. No account is needed.
+
+1. On Maya's phone, tap **Hand over to Ben** and send the offer. Nothing moves. She still has Leo.
+2. On Ben's phone, tap **I've got Leo**. Her turn ends in the same instant his begins.
+3. Look at tonight. Nobody has 10 PM to 6 AM, so it falls on Ben, who will be there when it starts. Take the hours from either phone.
+4. Scroll to **Try to break it** and run SQL against the rules yourself.
+
+The sample home is made up. It is a real Postgres (PGlite, WebAssembly) in your tab, running the same files from `migrations/` that a deployment applies to the Amplify backend. Real homes, at `/app`, use Amplify sign-in and the Amplify data API.
+
+## The three ideas
+
+**An open shift has a name on it.** When a shift is empty, the person before it can't leave. So every open stretch shows who will be there when it starts.
+
+**Custody is a chain.** Who has Leo is a list of rows. Each row's start is a foreign key to the end of the row before it, so a hole can't be stored:
+
+```sql
+constraint custody_starts_where_the_last_ended check (previous_ended_at = started_at),
+constraint custody_no_hole foreign key (home_id, previous_ended_at) references public.custody (home_id, ended_at),
+constraint custody_one_at_a_time exclude using gist (home_id with =, during with &&)
+```
+
+A deferred trigger checks at commit that one row is still open. "I left" on its own does not commit.
+
+**"Nobody" and "nobody has said" are different answers.** Open hours, an unanswered offer and an unconfirmed hour each have their own state and wording.
+
+## Where to look
+
+| File | What it does |
+| --- | --- |
+| `migrations/*_homes_needs_and_shifts.sql` | Needed hours in the home's own time zone, minus taken hours, with multiranges. One person can't be booked twice (exclusion constraint). |
+| `migrations/*_custody_chain_and_handoffs.sql` | The chain, the two-step handover, and taking over from somebody who can't answer |
+| `migrations/*_board.sql` | One read for the whole screen, run as the caller, so row level security decides |
+| `src/local/engine.ts` | The stand-in for the platform: `auth.uid()` and the two roles, on PGlite |
+| `src/Screen.tsx` | The app screen, the same component in the sample home and in a real one |
+| `tests/` | What is described below |
+
+Every table has row level security and no insert, update or delete grant. Writes go through functions that check the caller, and lock the home first.
+
+## Tests
+
+`npm test` runs 14 tests on PostgreSQL 17.5 (PGlite). The last local run is in `evidence/test_run.txt`.
+
+- Open hours on 480 random homes match a separate minute-by-minute count with a clock from `Intl`: 2,073,600 minutes, 0 differences. The windows include clock changes in New York, London and Lord Howe Island, shifts that touch, and rules that run past midnight.
+- The same test with a plain `at time zone` conversion gets 5 of the 480 homes wrong (`NAIVE=1 npx vitest run tests/open-hours.test.ts`).
+- 600 random calls by three members and a stranger: 0 holes and exactly one open row after every call.
+- Statements sent as the database owner that try to store a hole, an overlap, a double booking, an exit with no successor or a rewritten past are refused.
+- A signed-in stranger reads 0 rows of another home from every table and is refused by every function.
+
+Not covered by these tests: PGlite has a single connection, so "two people accept at once" is tested there as two queued calls, not as two overlapping transactions. `scripts/race.mjs` does it over separate HTTP connections against a deployed backend. TODO after deployment: result of that run.
+
+## Run it
+
+```bash
+npm ci
+npm test
+npm run dev            # the sample home needs no backend
+```
+
+With Docker, `aws amplifygen3 local run` starts the full backend. Without Docker, `npx tsx scripts/stand-in-backend.ts` answers the few calls `/app` makes. It is a test double, not Amplify.
+
+## Built with the AWS Agent Toolkit
+
+The `aws-amplify` skill (version 3) was installed and followed. The install output and lock file are in `evidence/` and `skills-lock.json`. From the skill came the migration format, the grants and policies for each table, the private schema for the membership lookup (a policy on `members` that reads `members` recurses), `security definer` functions with an empty `search_path`, and the browser client.
+
+## Known limits
+
+- No notifications. The Amplify backend sends sign-in email only, so a late handover shows in the app and does not ring anybody.
+- The app knows what people tapped, not who is in the room.
+- On the free Basic plan, Amplify pauses a backend after 7 days without activity. The sample home keeps working if that happens. `/app` does not.
+
+MIT License. Inter is under the SIL Open Font License, PGlite under Apache 2.0.

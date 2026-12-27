@@ -1,0 +1,16 @@
+Sun Dec 27 10:20:03 UTC 2026
+# HOME is a scratch folder here, so that the machine-wide agent settings were not changed. No AWS account was signed in.
+$ aws agent-toolkit add-skill --skill-name aws-amplify --agent claude-code
+  Installed aws-amplify (v3) to Claude Code — ~/.claude/skills.
+exit 0
+$ aws agent-toolkit list-installed-skills
+{
+    "skills": [
+        {
+            "agent": "Claude Code",
+            "name": "aws-amplify",
+            "path": "~/.claude/skills/aws-amplify/SKILL.md"
+        }
+    ]
+}
+

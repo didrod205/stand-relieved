@@ -1,0 +1,7 @@
+Sun Dec 27 10:07:26 UTC 2026
+$ npx skills add https://github.com/aws/agent-toolkit-for-aws/tree/main/skills --skill aws-amplify -a claude-code -y --copy
+npm notice run npx
+npm notice run 'skills' add https://github.com/aws/agent-toolkit-for-aws/tree/main/skills --skill aws-amplify -a claude-code -y --copy
+
+
+
